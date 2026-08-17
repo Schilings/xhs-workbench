@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "xhs-workbench",
+    "name": "小红书博主工作台",
     "slug": "xhs-workbench",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,15 +10,25 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.xhsworkbench.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-status-bar",
+      "expo-notifications"
+    ]
   }
 }

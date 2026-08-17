@@ -187,57 +187,392 @@ export function analyzeStyle(samples) {
   return traits;
 }
 
-// 根据风格特征生成新文案
-export function generatePostByStyle(traits, params) {
-  const {
-    brand = '[品牌]', product = '[产品]', point1 = '[卖点1]', point2 = '[卖点2]',
-    audience = '姐妹们', price = '[价格]', useCase = '[使用场景]',
-  } = params;
+// ========== 风格训练：笔记集合共性提炼 ==========
 
-  if (!traits) {
-    // 无样本时的默认模板
-    return `${audience}们！今天必须跟你们分享我最近挖到的宝藏${product} ✨
+// 从一组笔记样本中提炼共性特征（从排版 + 内容 两个维度总结）
+export function analyzeStyleSet(samples) {
+  const texts = samples.map(s => s.text).join('\n');
+  if (!texts.trim()) return null;
 
-一开始其实没抱太大期望，毕竟市面上同类的太多了。但是用了几天之后，我真的要回来安利！
+  const base = analyzeStyle(samples) || {};
+  const traits = { ...base };
 
-✅ 亮点一：${point1}
-✅ 亮点二：${point2}
+  // ================= 内容特征 =================
+  // 常见称呼
+  const greetings = ['姐妹们', '宝子们', '集美', '家人们', '友友们', '刘亦菲们', '美女们', '宝儿', '朋友们'];
+  traits.greeting = greetings.filter(g => texts.includes(g));
 
-${useCase}，它就是${price}，这个价位真的很难挑出毛病了。
+  // 内容类型判断
+  const typeKeywords = [
+    ['干货/教程', ['教程', '步骤', '方法', '干货', '保姆级', '手把手', '一看就会', '公式', '新手']],
+    ['测评/亲测', ['测评', '实测', '亲测', '用了', '体验', '打卡', '使用感受']],
+    ['好物分享/种草', ['好物', '种草', '宝藏', '挖到', '闭眼入', '安利']],
+    ['避雷/拔草', ['避雷', '踩雷', '不要买', '后悔', '劝退', '拔草']],
+    ['清单/合集', ['清单', '合集', '整理', '盘点', 'top', 'TOP', '合集']],
+    ['穿搭/搭配', ['穿搭', '搭配', '上身', '显瘦', '显高', 'OOTD']],
+    ['探店/出行', ['探店', '打卡', '店', '餐厅', '周末去哪', '攻略']],
+    ['情感/生活记录', ['生活', '日常', '记录', '碎碎念', '心情']],
+  ];
+  traits.contentTypes = typeKeywords
+    .filter(([, kws]) => kws.some(k => texts.includes(k)))
+    .map(([label]) => label);
 
-${brand}这个${product}，${audience}们可以闭眼冲！真的不亏～
+  // 常用标签（去品牌词后取高频）
+  const tags = texts.match(/#[^#\s]+/g) || [];
+  const tagFreq = {};
+  tags.forEach(t => { tagFreq[t] = (tagFreq[t] || 0) + 1; });
+  traits.topTags = Object.entries(tagFreq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([t]) => t);
 
-#好物分享 #宝藏单品 #${product.replace('#', '')}测评 #平价好物`;
+  // 常用结尾
+  const endings = texts.split('\n').map(p => p.trim()).filter(p => p.length > 0);
+  const closingCues = ['记得', '关注', '收藏', '码住', '留言', '评论', '蹲', '冲', '下次', '主页', '有问题'];
+  traits.endings = endings.filter(p => closingCues.some(c => p.includes(c))).slice(0, 3);
+
+  // 表达手法
+  const expression = [];
+  if (/踩雷|避雷|不要买|后悔|劝退/.test(texts)) expression.push('反向种草（踩雷/避雷）');
+  if (/实测|亲测|用了\d+天|打卡|使用感受/.test(texts)) expression.push('真实实测感');
+  if (/不吹不黑|实话实说|纯分享/.test(texts)) expression.push('真诚声明');
+  if (/第一步|第二步|步骤|教程|公式|方法/.test(texts)) expression.push('步骤教程化');
+  if (/省|便宜|性价比|平替|学生党/.test(texts)) expression.push('性价比种草');
+  traits.expression = expression;
+
+  // ================= 排版特征 =================
+  const paraLenAll = [];
+  const emojiPerSample = [];
+  let totalParas = 0;
+  let listCheck = 0, listNum = 0, listDash = 0, headingNotes = 0, emojiBulletNotes = 0;
+  const EMOJI_RE = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu;
+
+  for (const s of samples) {
+    const paras = s.text.split('\n').map(p => p.trim()).filter(p => p.length > 0);
+    totalParas += paras.length;
+    paras.forEach(p => paraLenAll.push(p.length));
+    emojiPerSample.push((s.text.match(EMOJI_RE) || []).length);
+
+    if (/[✅☑💯⭐✨]/.test(s.text)) listCheck++;
+    if (/^\s*\d+[.、)）]|^[①②③④⑤⑥⑦⑧⑨⑩]/.test(s.text)) listNum++;
+    if (/^[•·\-–]\s/.test(s.text)) listDash++;
+    if (/【.+】|^[一二三四五六七八九十]+[、.，]/.test(s.text)) headingNotes++;
+    // emoji 行首做分段符号
+    if (/^[^\S\n]*[\u{1F300}-\u{1F9FF}]/u.test(s.text)) emojiBulletNotes++;
   }
 
-  const tone = traits.toneWords && traits.toneWords.length > 0
-    ? traits.toneWords[Math.floor(Math.random() * traits.toneWords.length)]
-    : '绝了';
+  const sampleCount = Math.max(1, samples.length);
+  const avgParaLen = paraLenAll.length > 0 ? Math.round(paraLenAll.reduce((a, b) => a + b, 0) / paraLenAll.length) : 0;
+  const avgParas = Math.round(totalParas / sampleCount);
+  const rawAvgEmoji = emojiPerSample.reduce((a, b) => a + b, 0) / sampleCount;
+  const avgEmoji = rawAvgEmoji > 0 ? Math.max(1, Math.round(rawAvgEmoji * 10) / 10) : 0;
 
-  const opening = (traits.commonOpenings && traits.commonOpenings.length > 0)
-    ? traits.commonOpenings[Math.floor(Math.random() * traits.commonOpenings.length)]
-    : '真的';
+  // 列表样式判定
+  let listStyle = '无列表，靠自然分段';
+  if (listCheck >= sampleCount * 0.6) listStyle = '✅ 勾选式列表（✅/⭐ 开头分条）';
+  else if (listNum >= sampleCount * 0.5) listStyle = '🔢 序号列表（1. 2. 3.）';
+  else if (listDash >= sampleCount * 0.5) listStyle = '• 点分列表';
+  else if (emojiBulletNotes >= sampleCount * 0.5) listStyle = 'emoji 行首分段';
 
-  const emoji = Array.from({ length: Math.min(6, Math.max(2, traits.emojiPerNote || 3)) }, () =>
-    ['✨', '💕', '🔥', '💡', '🛍️', '🙌', '🌸', '⭐'][Math.floor(Math.random() * 8)]
-  ).join('');
+  const hasHeading = headingNotes >= Math.max(1, Math.round(sampleCount * 0.5));
 
-  const lines = [
-    `${opening}${audience}们！今天必须跟你们分享${brand}这个${product} ${emoji}`,
+  const lenDesc = avgParaLen <= 15 ? '非常简短' : avgParaLen <= 30 ? '简短' : avgParaLen <= 50 ? '中等' : '偏长';
+  traits.layout = {
+    avgParagraphs: avgParas,
+    avgParagraphLen: avgParaLen,
+    avgEmoji: avgEmoji,
+    listStyle,
+    hasHeading,
+    breaks: `${lenDesc}段落（平均${avgParaLen}字/段）`,
+  };
+
+  // ================= 汇总 =================
+  // 排版总结
+  const layoutParts = [];
+  layoutParts.push(`每篇约${avgParas}段、平均每段${avgParaLen}字，段落${lenDesc}、靠换行留白`);
+  layoutParts.push(`每篇约${avgEmoji}个 emoji`);
+  layoutParts.push(`列表样式：${listStyle}`);
+  if (hasHeading) layoutParts.push('含小标题/分区');
+  else layoutParts.push('无小标题，通篇顺叙');
+  traits.layoutSummary = layoutParts.join('，') + '。';
+
+  // 内容总结
+  const contentParts = [];
+  if (traits.contentTypes && traits.contentTypes.length > 0) {
+    contentParts.push(`内容以「${traits.contentTypes.slice(0, 2).join('、')}」为主`);
+  }
+  if (traits.greeting && traits.greeting.length > 0) {
+    contentParts.push(`称呼常用「${traits.greeting.slice(0, 2).join('、')}」`);
+  }
+  if (traits.toneWords && traits.toneWords.length > 0) {
+    contentParts.push(`口头禅「${traits.toneWords.slice(0, 3).join('、')}」`);
+  }
+  if (traits.expression && traits.expression.length > 0) {
+    contentParts.push(traits.expression.slice(0, 2).join('、'));
+  }
+  if (traits.topTags && traits.topTags.length > 0) {
+    contentParts.push(`高频标签 ${traits.topTags.slice(0, 3).join(' ')}`);
+  }
+  traits.contentSummary = contentParts.length > 0
+    ? contentParts.join('，') + '。'
+    : '样本较少，建议多添加几篇同类型笔记再分析';
+
+  // 兼容字段：一句话概述
+  traits.summary = `【排版】${traits.layoutSummary}\n【内容】${traits.contentSummary}`;
+
+  return traits;
+}
+
+// ========== 主页链接 → 人设定位建议 ==========
+
+// 基于小红书主页链接生成人设定位草稿（规则模板，供用户手动改写）
+export function analyzeHomepage(url, name) {
+  const parsed = parseNoteLink(url);
+  const typeText = parsed && parsed.type === 'profile'
+    ? '已识别为小红书个人主页'
+    : parsed && parsed.valid
+      ? '链接格式有效，请确认是主页链接'
+      : '链接格式无法识别，请检查是否为小红书主页链接';
+
+  const userId = (url || '').match(/user\/profile\/([\w-]+)/);
+  const idText = userId ? `用户ID：${userId[1]}` : '';
+
+  const nameLine = name ? `人设名称：${name}\n` : '人设名称：（待填写）\n';
+
+  return `${nameLine}${typeText}${idText ? '｜' + idText : ''}
+定位方向：（示例）美妆｜穿搭｜好物｜生活｜探店｜干货，垂直领域见长
+内容主张：解决粉丝的___问题 / 陪伴式种草 / 真实测评，不吹不黑
+人设标签：#平价种草 #真实测评 #干货分享
+语言风格：待分析——请到「风格训练」添加该账号的历史笔记，AI会提炼说话方式
+
+（以上为AI建议草稿，请按真实情况修改）`;
+}
+
+// ========== BF 合作简报解析 ==========
+
+// 解析 BF（合作简报）文本，提取品牌、产品与合作要求
+export function parseBrief(text) {
+  if (!text || !text.trim()) return null;
+  const raw = text.trim();
+  const lines = raw.split('\n').map(l => l.trim()).filter(l => l);
+
+  // 品牌 / 产品
+  let brand = '';
+  let product = '';
+  const brandMatch = raw.match(/品牌\s*[：:]\s*([^\n，。;,，]{1,30})/) || raw.match(/^(?:本次合作|合作方|金主)?品牌[^\n]{0,4}([^\s：:\n，。]{2,20})/);
+  const productMatch = raw.match(/产品\s*[：:]\s*([^\n，。;,，]{1,30})/) || raw.match(/产品名\s*[：:]\s*([^\n，。;,，]{1,30})/);
+  if (brandMatch) brand = brandMatch[1].trim();
+  if (productMatch) product = productMatch[1].trim();
+
+  // 要求行
+  const reqKeywords = ['要求', '需要', '必须', '记得', '别忘', '标题', '正文', '话题', '标签', '挂链', '链接', '提及', '露出', '突出', '强调', '体现', '夸', '禁止', '不要', '不能', '不得', '避免', '严禁', '强调', '加话题', '备注', '注意', '方向', '主打', '卖点', '核心', '种草点', '拍', '出镜', '露出产品'];
+  const requirements = [];
+  for (const line of lines) {
+    const hit = reqKeywords.some(k => line.includes(k));
+    if (hit) {
+      // 去掉开头编号
+      const clean = line.replace(/^[\d①②③④⑤⑥⑦⑧⑨⑩[\]()（）\s.、-]+/, '');
+      if (clean.length > 1 && requirements.length < 12) requirements.push(clean);
+    }
+  }
+
+  // 卖点提取
+  const sellingPoints = [];
+  const spKeywords = ['卖点', '亮点', '优势', '主打', '种草点', '核心成分', '功效', '特点'];
+  for (const line of lines) {
+    if (spKeywords.some(k => line.includes(k))) {
+      const clean = line.replace(/^[\d①②③④⑤⑥⑦⑧⑨⑩[\]()（）\s.、-]+/, '');
+      if (clean.length > 2) sellingPoints.push(clean);
+    }
+  }
+
+  // 找不到结构化信息时，抽取含"产品/品牌"的整行作为备选
+  if (!brand) {
+    const line = lines.find(l => /品牌|产品|商品/.test(l));
+    if (line) brand = line.slice(0, 30);
+  }
+
+  return {
+    raw,
+    brand,
+    product,
+    requirements: [...new Set(requirements)].slice(0, 12),
+    sellingPoints: [...new Set(sellingPoints)].slice(0, 6),
+  };
+}
+
+// 根据 人设 + 风格集共性 + BF合作要求 + 我的要求 生成新文案
+// 入参：{ persona: {name,bio}, setTraits: 风格集分析结果, brief: {brand,product,requirements,sellingPoints}, myRequirements: 字符串, commonTags: 常用话题词数组 }
+// 返回：{ titles, cover, images, content, tags, fullText }
+export function generatePostByStyle({ persona, setTraits, brief, myRequirements, commonTags }) {
+  const brand = (brief && brief.brand) || '[品牌]';
+  const product = (brief && brief.product) || '[产品]';
+
+  // 称呼：优先风格集里提炼的，其次常用
+  const greeting = (setTraits && setTraits.greeting && setTraits.greeting.length > 0)
+    ? setTraits.greeting[0] : '姐妹们';
+
+  // 开头：优先风格集常用开头
+  const opening = (setTraits && setTraits.commonOpenings && setTraits.commonOpenings.length > 0)
+    ? setTraits.commonOpenings[Math.floor(Math.random() * setTraits.commonOpenings.length)]
+    : '今天';
+
+  // 语气词
+  const tone = (setTraits && setTraits.toneWords && setTraits.toneWords.length > 0)
+    ? setTraits.toneWords[Math.floor(Math.random() * setTraits.toneWords.length)] : '绝了';
+
+  // emoji 密度（参考风格集的排版特征）
+  const emojiCount = Math.min(6, Math.max(2, (setTraits && setTraits.layout && setTraits.layout.avgEmoji) || 3));
+  const pickEmoji = (n) => {
+    const pool = ['✨', '💕', '🔥', '💡', '🛍️', '🙌', '🌸', '⭐', '📝', '🧴'];
+    return Array.from({ length: n }, () => pool[Math.floor(Math.random() * pool.length)]).join('');
+  };
+
+  // 卖点/要求点
+  const points = (brief && brief.sellingPoints && brief.sellingPoints.length > 0)
+    ? brief.sellingPoints
+    : (brief && brief.requirements && brief.requirements.length > 0 ? brief.requirements : []);
+
+  // 内容类型（用于封面/图片建议）
+  const contentTypes = (setTraits && setTraits.contentTypes) || [];
+  const isTutorial = contentTypes.some(c => /教程|干货|清单/.test(c));
+  const isReview = contentTypes.some(c => /测评|亲测/.test(c));
+
+  // ===== 标题建议 =====
+  const titleHooks = ['亲测', '保姆级', '挖到宝', '不吹不黑', '真的会谢', '含泪分享', '新手必看', '无限回购'];
+  const hook = titleHooks[Math.floor(Math.random() * titleHooks.length)];
+  const title1 = `${brand}${product}${hook}｜${greeting}真的可以冲`;
+  const title2 = `${product}怎么选不踩雷？我的真实使用感受说清楚了`;
+  const title3 = points.length > 0 ? `${brand}${product}值不值得入？${points[0].slice(0, 12)}...` : title1;
+
+  // ===== 正文 =====
+  const lines = [];
+  // 第一段：开场（结合人设/定位）
+  const bioHint = (persona && persona.bio && persona.bio.length > 3) ? persona.bio.split('\n')[0].slice(0, 30) : '';
+  lines.push(`${opening}来跟${greeting}分享我的真实感受，主角是${brand}的${product} ${pickEmoji(2)}`);
+  lines.push('');
+  lines.push(`${bioHint ? `平时我这边${bioHint}，所以选品一直比较挑，但这个是真的有被惊喜到。` : `这个真的不是广子，是我自己用了一段时间才敢来分享的。`}`);
+  lines.push('');
+
+  // 中间段：卖点/要求点（参考风格集排版：列表样式）
+  const listStyle = setTraits && setTraits.layout && setTraits.layout.listStyle;
+  const useCheckList = /✅/.test(listStyle || '');
+  const useNumList = /序号/.test(listStyle || '');
+  if (points.length > 0) {
+    lines.push('先说说我pick它的几个点：');
+    const sample = points.slice(0, 3);
+    sample.forEach((p, i) => {
+      const clean = p.length > 30 ? p.slice(0, 30) + '...' : p;
+      if (useCheckList) lines.push(`✅ ${clean}`);
+      else if (useNumList) lines.push(`${i + 1}. ${clean}`);
+      else {
+        const emo = ['💯', '⭐', '🙌'][i % 3];
+        lines.push(`${emo} ${clean}`);
+      }
+    });
+    lines.push('');
+  } else {
+    lines.push(`先说结论：${product}整体${tone}，该夸的地方我一点没落下，该说的问题也如实讲。`);
+    lines.push('');
+  }
+
+  // 使用感受段落（模仿口语化表达）
+  lines.push(`上脸/上手的第一感觉就两个字：稳。${product}本身做得很扎实，细节经得起细看，用了一周下来没有出现任何翻车的情况。`);
+  lines.push('');
+  lines.push(`${greeting}关心的几个问题我也一起说：质感、性价比、耐用度都在线，对得起这个价位。真的${tone}，闭眼入不心疼。 ${pickEmoji(1)}`);
+  lines.push('');
+
+  // 我的要求嵌入
+  if (myRequirements && myRequirements.trim()) {
+    const cleanReq = myRequirements.trim();
+    lines.push(`${cleanReq.length > 60 ? cleanReq.slice(0, 60) + '...' : cleanReq}`);
+    lines.push('');
+  }
+
+  // 结尾（模仿风格集结尾习惯）
+  const ending = (setTraits && setTraits.endings && setTraits.endings.length > 0)
+    ? setTraits.endings[Math.floor(Math.random() * setTraits.endings.length)]
+    : null;
+  if (ending && ending.length < 40) {
+    lines.push(`${ending}，有问题评论区见～ ${pickEmoji(1)}`);
+  } else {
+    lines.push(`今天的分享就到这里，觉得有用的话记得点赞收藏，给${greeting}一个鼓励～ ${pickEmoji(2)}`);
+  }
+
+  // ===== 话题词（带 #，含常用话题词默认附加） =====
+  const tags = [];
+  if (setTraits && setTraits.topTags && setTraits.topTags.length > 0) {
+    setTraits.topTags.slice(0, 3).forEach(t => tags.push(t));
+  }
+  if (brand !== '[品牌]') tags.push(`#${brand.replace('#', '')}`);
+  if (product !== '[产品]') tags.push(`#${product.replace(/[#\s]/g, '')}测评`);
+  tags.push('#好物分享', '#真实测评', '#种草日记');
+  // 常用话题词默认附加
+  (commonTags || []).forEach(t => {
+    const clean = String(t).trim().replace(/^#+/, '');
+    if (clean) tags.push('#' + clean);
+  });
+  const finalTags = [...new Set(tags)].slice(0, 12);
+
+  // ===== 封面建议 =====
+  const coverLines = [];
+  const cp = (brief && brief.sellingPoints && brief.sellingPoints[0]) || (brief && brief.product) || '';
+  const cpShort = cp.length > 12 ? cp.slice(0, 12) + '...' : cp;
+  coverLines.push('· 主封面：大字标题 + 产品主图，白底红字，标题突出核心卖点');
+  if (isTutorial) {
+    coverLines.push('· 教程向：封面写「保姆级 / 手把手」+ 步骤关键词，配过程分镜图');
+  } else if (isReview) {
+    coverLines.push('· 测评向：封面写「真实测评 / 用了一周」+ 使用前后对比图，增强可信度');
+  } else {
+    coverLines.push('· 种草向：封面写「挖到宝 / 闭眼入」+ 使用场景图，突出生活感');
+  }
+  if (brand !== '[品牌]' && brand !== '[产品]') {
+    coverLines.push(`· 露出品牌：${brand} 的产品包装/瓶身特写，让品牌方有露出点`);
+  }
+  if (cpShort && cpShort !== '[产品]') {
+    coverLines.push(`· 卖点角标：封面角落加「${cpShort}」等卖点文字`);
+  }
+
+  // ===== 图片建议 =====
+  const imgLines = [];
+  imgLines.push('· 图1 主图：光线充足的干净背景，产品居中或手持出镜，首图决定点击率');
+  const pointShots = points.slice(0, 3);
+  pointShots.forEach((p, i) => {
+    const t = p.length > 16 ? p.slice(0, 16) + '...' : p;
+    imgLines.push(`· 图${i + 2}：对应「${t}」的实拍/示意图，尽量带场景`);
+  });
+  if (pointShots.length < 3) {
+    imgLines.push(`· 图${pointShots.length + 2}：使用过程/细节特写（质地、包装、上脸/上身效果）`);
+  }
+  imgLines.push(`· 末图：总结/清单图（卖点回顾或使用建议），方便粉丝收藏`);
+  imgLines.push('· 建议共 4-6 张，首图 + 3 张内容图 + 1 张总结图');
+
+  // ===== 组装 fullText =====
+  const fullText = [
+    '【标题建议】',
+    ...title1.split('\n'),
     '',
-    `说实话我是被${point1}吸引来的，结果到手发现${point2}也是绝了！`,
+    '【封面建议】',
+    coverLines.join('\n'),
     '',
-    `${useCase}，这个${product}真的${tone}，完全超出了我的预期。`,
-    `关键是它才${price}，性价比直接拉满 🫶`,
+    '【图片建议】',
+    imgLines.join('\n'),
     '',
-    `${audience}们冲就完事了，不好用来找我！`,
+    '【正文】',
+    lines.join('\n').trim(),
     '',
-  ];
+    '【话题词】',
+    finalTags.join(' '),
+  ].join('\n');
 
-  const tagWords = [`#${brand}`, `#${product}测评`, '#好物分享', '#真实测评', '#宝藏单品', '#种草日记'];
-  lines.push(tagWords.join(' '));
-
-  return lines.join('\n');
+  return {
+    titles: [title1, title2, title3],
+    cover: coverLines.join('\n'),
+    images: imgLines.join('\n'),
+    content: lines.join('\n').trim(),
+    tags: finalTags,
+    fullText,
+  };
 }
 
 // ========== 文案改写（去违禁词 + 增强） ==========
