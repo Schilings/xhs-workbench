@@ -123,6 +123,10 @@ npx expo start
 
 **日常循环一句话**：模拟器常驻 → `npx expo start` → 改代码保存 → 模拟器秒级热重载。只有加了原生模块 / 改了 gradle / SDK 才需重新 `npx expo run:android`。
 
+> ⚠️ **老显卡 / 弱 GPU 必看（本机已处理）**：若模拟器窗口一闪就退、报 `quit before it finished opening`，几乎都是窗口模式的 GPU 渲染崩溃。本机是 **NVIDIA GT 710 亮机卡**，已把 AVD 配置里的 `hw.gpu.mode` 从 `auto` 改成 `swiftshader`（强制软件渲染）解决。**换机后重装 AVD 若再遇到**：编辑 `~/.android/avd/<你的AVD>.avd/config.ini`，把 `hw.gpu.mode=auto` 改为 `hw.gpu.mode=swiftshader` 即可。软件渲染略慢但稳定；想要流畅可改用真机 USB 调试（见 §2.2），完全不吃显卡。
+>
+> 另外：模拟器**首次冷启动很慢**（要建 10GB 数据分区 + 初始化），`npx expo run:android` 自动拉起时可能等不及而超时。稳妥做法：**先手动 `emulator -avd xhsPixel7` 让它彻底进桌面**，再在另一终端跑 `npx expo run:android`（它会连上已运行的模拟器，不再重复拉起）。
+
 **一次性准备（仅首次 / 换机时）：**
 1. 装 **Android Studio**（最新版，自带 JDK 17 + SDK Manager + Emulator 安装器）。
 2. 打开 Android Studio → **Settings / SDK Manager**：
