@@ -40,15 +40,27 @@ yarn config set registry https://registry.npmmirror.com
 # 在 ~/.gradle/init.gradle 写入（见 4.2）
 ```
 
-### 1.3 拉代码
+### 1.3 拉代码（两种来源）
+
+**方式 A：git bundle 离线包（当前推荐，无需 GitHub / 网络 / 鉴权）**
+本项目目前没有配置 GitHub 远程。已生成离线克隆包 **`xhs-workbench-migration.bundle`**（位于项目目录上一级，含完整提交历史），把它拷到新机器任意目录后：
 
 ```bash
-git clone <你的远程仓库地址> xhs-workbench
+git clone xhs-workbench-migration.bundle xhs-workbench
 cd xhs-workbench
 npm install          # 或 yarn
 ```
 
-> 本项目**没有后端、没有密钥文件**，`node_modules/` 和构建产物都被 `.gitignore` 忽略，**可直接 git 克隆迁移**。唯一的"环境"是上面那些全局工具 + 镜像配置，照 1.1 / 1.2 重装即可。
+**方式 B：GitHub 远程（若要协作 / 云端备份）**
+在你的新机器连上 GitHub 后，我可以把仓库推到 `Schilings/xhs-workbench`（私有），之后：
+
+```bash
+git clone https://github.com/Schilings/xhs-workbench.git
+cd xhs-workbench
+npm install
+```
+
+> 本项目**没有后端、没有密钥文件**，`node_modules/` 和 `/android/` 构建产物都被 `.gitignore` 忽略，**可直接 git 克隆迁移**。唯一的"环境"是上面那些全局工具 + 镜像配置，照 1.1 / 1.2 重装即可。`/android/` 不在仓库里，新机器上跑 `npx expo run:android` 会自动 `prebuild` 重新生成。
 
 ### 1.4 还原原生（Android）工程
 
@@ -67,13 +79,31 @@ npx expo prebuild --platform android   # 生成 android/ 原生目录
 
 ### 2.1 推荐：Android 模拟器（最像正常开发，无需手机）
 
+> ⚠️ 模拟器必须运行在**带显示器 + 已装 Android SDK** 的开发机上。当前这个代理沙箱无显示器，跑不了 GUI 模拟器，所以这一步在你本机（或未来的新电脑）上执行。
+
+**一次性准备（仅首次）：**
+1. 装 **Android Studio**（最新版，自带 JDK 17 + SDK Manager + Emulator 安装器）。
+2. 打开 Android Studio → **Settings / SDK Manager**：
+   - **SDK Platforms**：勾选 **Android 14 (API 34)**（或 35）→ Apply 安装。
+   - **SDK Tools**：勾选 **Android SDK Platform-Tools**、**Android SDK Build-Tools**、**Android Emulator** → Apply 安装。
+   - （GFW 若挡 Google 下载：SDK Manager 里把下载站点切到国内镜像，或用腾讯云 / 阿里云 Android 镜像源。）
+3. **AVD Manager** → Create Virtual Device → 选一款 Phone（如 Pixel 7）→ 选刚装的 **API 34 系统镜像（x86_64）** → Finish；然后点 ▶ 启动模拟器，确认能进桌面。
+4. 设环境变量（系统变量）：
+   ```
+   ANDROID_HOME = C:\Users\<你的用户名>\AppData\Local\Android\Sdk
+   PATH 追加    = %ANDROID_HOME%\platform-tools
+   ```
+   （设完重开终端，`adb devices` 能看到模拟器即成功。）
+
+**日常开发循环：**
 ```bash
-# 1) 用 Android Studio 装好：一个 SDK Platform（API 34 左右）+ 一个系统镜像 + Android Emulator
-# 2) 创建一个 AVD（虚拟设备），启动它
-# 3) 在本项目目录运行：
-npx expo run:android
+cd xhs-workbench
+npx expo run:android      # 首次编译原生工程（几分钟），自动装到模拟器并启动，同时拉起 Metro
 ```
-首次会编译原生工程（几分钟），之后 Metro 启动，改 JS 保存即**热重载**进模拟器，秒级生效，不再重新编译原生。
+- 之后**改 JS 保存即热重载**进模拟器，秒级生效，不再重编原生。
+- 若 Metro 没在跑，单独 `npx expo start` 即可；模拟器里的 App 会自动重连 Metro（开发菜单里也可手动 Reload）。
+- 原生开发菜单：模拟器里按 `Ctrl+M`（Mac 上 `Cmd+M`）。
+- 注意：`npx expo run:android` 不需要 `expo-dev-client`——它打的就是带开发菜单的调试版，自动连 Metro。
 
 ### 2.2 备选：真机 + 原生 dev build（需同一网络或隧道）
 
@@ -187,11 +217,12 @@ app.json / package.json / eas.json   工程配置
 
 ## 7. 迁移 Checklist（换新电脑照做）
 
-- [ ] 装 Node 22 + Git + JDK 17 + Android Studio（按需）
+- [ ] 装 Node 22 + Git（全局）
+- [ ] 装 **Android Studio**（自带 JDK 17 + SDK Manager + Emulator）：按需勾装 API 34 Platform / Platform-Tools / Build-Tools / Emulator，建一个 AVD 并启动（见 2.1）
 - [ ] 配 npm 镜像（1.2）
-- [ ] `git clone` 本项目
+- [ ] 拉代码：用 **git bundle**（`git clone xhs-workbench-migration.bundle xhs-workbench`，方式 A）或 GitHub 远程（方式 B，见 1.3）
 - [ ] `npm install`
-- [ ] `npx expo prebuild --platform android`（要打 APK / 跑模拟器时）
-- [ ] 配 `~/.gradle/init.gradle` 阿里云镜像（要本地构建时）
-- [ ] 日常开发：`npx expo run:android`（模拟器）或 `eas build --profile development`（真机）
-- [ ] 发布：`gradlew assembleRelease` + 签名（第 4 节）
+- [ ] 设 `ANDROID_HOME` 并把 `platform-tools` 加进 PATH（2.1 第 4 步）
+- [ ] 日常开发：`npx expo run:android`（模拟器，自动 prebuild + 热重载）——**无需先手动 prebuild**
+- [ ] 若要本地打发布包：配 `~/.gradle/init.gradle` 阿里云镜像（4.2），再 `gradlew assembleRelease` + 签名（4.3–4.4）
+- [ ] 发布 APK：`gradlew assembleRelease` + 签名（第 4 节）
