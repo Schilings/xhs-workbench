@@ -26,6 +26,12 @@
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
     },
+    "owner": "schilings",
+    "extra": {
+      "eas": {
+        "projectId": "200c2584-6a96-4163-b24a-d0843464199c"
+      }
+    },
     "plugins": [
       "expo-status-bar",
       "expo-notifications"
