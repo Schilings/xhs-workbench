@@ -95,6 +95,27 @@ npx expo prebuild --platform android   # 生成 android/ 原生目录
 
 > ⚠️ 模拟器必须运行在**带显示器 + 已装 Android SDK** 的开发机上。你这台机器完全满足（JDK17 / SDK / `xhsPixel7` AVD 都已装好），下面的命令在你**自己的终端**里跑即可，**不用手动装 APK**。
 
+### 2.0 前置必做：硬件加速驱动（仅首次，否则模拟器一启动就退）
+
+x86_64 模拟器**必须**有硬件加速，否则报 `x86_64 emulation currently requires hardware acceleration! / Android Emulator hypervisor driver is not installed`。两台驱动二选一（互斥）：
+
+**方案 A（推荐，无需重启）：装 Google AEHD 驱动**
+```cmd
+:: ① 以管理员身份打开 CMD（开始搜 cmd → 右键“以管理员身份运行”）
+:: ② 下载驱动包（需联网走 Google；本机 SDK 已含 sdkmanager）
+sdkmanager "extras;google;Android_Emulator_Hypervisor_Driver"
+:: ③ 安装内核驱动（必须管理员；要求 Hyper-V 处于关闭状态，本机已确认关闭）
+"%ANDROID_HOME%\extras\google\Android_Emulator_Hypervisor_Driver\silent_install.bat"
+:: 看到 “State: installed” 即成功，无需重启。
+```
+
+**方案 B（不用下载，但需重启）：启用 Windows 自带的 WHPX**
+- 控制面板 → 程序 → 启用或关闭 Windows 功能 → 勾选 **“Windows 虚拟机监控程序平台”(Windows Hypervisor Platform)** → 确定并重启。
+- 重启后模拟器自动改用 WHPX，无需装 AEHD。
+- 适用：本机已开 Hyper-V / 用 WSL2 / Docker（此时 AEHD 装不上，必须用 WHPX）。
+
+> 检查本机是否开了 Hyper-V：`PowerShell (Get-CimInstance Win32_ComputerSystem).HypervisorPresent` 返回 `True` 即已开。本机当前为 `False`（关），故方案 A 可直接用。
+
 ### 2.1.0 本机已就绪：直接开干（最快，无需每次打包 APK）
 
 你本机已经具备全部原生工具链（JDK17、Android SDK、`xhsPixel7` AVD）。日常开发**根本不用打 APK**——模拟器起来后，JS 改动靠 Metro 热重载秒级生效。
