@@ -69,6 +69,20 @@ npx expo prebuild --platform android   # 生成 android/ 原生目录
 ```
 （首次需要，之后 `node_modules` 和 `android/` 都在本地；`android/` 已被 gitignore，换机需重新 `prebuild` 或纳入版本管理——见第 5 节坑位。）
 
+### 1.5 本机已预装的工具链（换机可跳过，直接复用）
+
+当前**开发机器（86175）**已装好下列组件，若后续仍在本机开发，无需重复安装；换机则按 1.1 / 2.1 重装：
+
+| 组件 | 路径 | 说明 |
+|---|---|---|
+| JDK 17 (Temurin) | `C:/Users/86175/jdk17/jdk-17.0.20+8` | 已设 `JAVA_HOME` 指向此 |
+| Android SDK | `C:/Users/86175/AppData/Local/Android/Sdk` | 含 platform-tools / emulator / platforms;android-34 / build-tools;34.0.0 / system-images;android-34;google_apis;x86_64 |
+| 一键环境脚本 | `android_env.bat`（项目根） | 双击/执行即设好 `JAVA_HOME` / `ANDROID_HOME` / PATH |
+
+**用法**：在本项目目录打开 Git Bash，执行 `. android_env.bat`（CMD 直接 `android_env.bat`），即加载全部原生开发环境变量，随后可直接 `npx expo run:android`。
+
+> 注意：模拟器 **GUI 需要显示器**。这里说的"无显示器"是**本 Agent 的执行环境（云端沙箱）的限制**，不是你这台开发机。你本机是正常 Windows，有显卡 / 虚拟化支持，**模拟器能直接跑 GUI 窗口**。下面的命令请在你**自己的终端**（不是 Agent 执行壳）里执行。若想在本 Agent 里验证"原生构建能否跑通"，可改用 §4 的 `assembleDebug` 产出 debug APK 兜底。
+
 ---
 
 ## 2. 日常开发：怎么"热部署"测功能
@@ -79,9 +93,37 @@ npx expo prebuild --platform android   # 生成 android/ 原生目录
 
 ### 2.1 推荐：Android 模拟器（最像正常开发，无需手机）
 
-> ⚠️ 模拟器必须运行在**带显示器 + 已装 Android SDK** 的开发机上。当前这个代理沙箱无显示器，跑不了 GUI 模拟器，所以这一步在你本机（或未来的新电脑）上执行。
+> ⚠️ 模拟器必须运行在**带显示器 + 已装 Android SDK** 的开发机上。你这台机器完全满足（JDK17 / SDK / `xhsPixel7` AVD 都已装好），下面的命令在你**自己的终端**里跑即可，**不用手动装 APK**。
 
-**一次性准备（仅首次）：**
+### 2.1.0 本机已就绪：直接开干（最快，无需每次打包 APK）
+
+你本机已经具备全部原生工具链（JDK17、Android SDK、`xhsPixel7` AVD）。日常开发**根本不用打 APK**——模拟器起来后，JS 改动靠 Metro 热重载秒级生效。
+
+**路线 A（推荐，一条命令全包）：** 在当前已配好环境变量的终端（先 `. android_env.bat` 或直接用装好变量的 CMD）里：
+```bash
+cd xhs-workbench
+npx expo run:android      # 首次：自动 prebuild + 编译原生工程（几分钟）并装进模拟器、拉起 Metro
+                         # 之后改 JS 保存即热重载，不再重编原生
+```
+> `npx expo run:android` 内部会自动：①启动/连接模拟器 ②编译并安装调试版 ③拉起 Metro。你只管改代码、保存，模拟器里秒级刷新。
+
+**路线 B（自己掌控模拟器窗口，两步）：** 想单独看模拟器 GUI、或 A 路线没自动起模拟器时：
+```bash
+# 终端 1：先起模拟器（已建好的 AVD 叫 xhsPixel7）
+emulator -avd xhsPixel7
+#   首次会解压系统镜像稍慢，进桌面即可。之后常驻，不用每次关。
+
+# 终端 2：另开一个，启动 Metro 并装 dev 版
+cd xhs-workbench
+npx expo start
+#   终端里按 a → 自动构建并安装调试版到模拟器；之后在 Metro 交互里按 r 热重载，
+#   或直接在模拟器开发菜单（Ctrl+M）里 Reload。
+```
+> 关键区别：手机**浏览器**打开局域网 URL = 网页版；要原生体验必须用模拟器（或 dev-build 真机）连 Metro。**不要**在手机浏览器里开那个 URL。
+
+**日常循环一句话**：模拟器常驻 → `npx expo start` → 改代码保存 → 模拟器秒级热重载。只有加了原生模块 / 改了 gradle / SDK 才需重新 `npx expo run:android`。
+
+**一次性准备（仅首次 / 换机时）：**
 1. 装 **Android Studio**（最新版，自带 JDK 17 + SDK Manager + Emulator 安装器）。
 2. 打开 Android Studio → **Settings / SDK Manager**：
    - **SDK Platforms**：勾选 **Android 14 (API 34)**（或 35）→ Apply 安装。
@@ -94,6 +136,7 @@ npx expo prebuild --platform android   # 生成 android/ 原生目录
    PATH 追加    = %ANDROID_HOME%\platform-tools
    ```
    （设完重开终端，`adb devices` 能看到模拟器即成功。）
+   - **本机已预装**：直接执行项目根目录的 `android_env.bat`（`. android_env.bat`）即可一次性设好全部变量，无需手动配（见 1.5）。
 
 **日常开发循环：**
 ```bash

@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# local gradle home (构建时若设了 GRADLE_USER_HOME 指向项目内，不要进 git)
+.gradle_home/
