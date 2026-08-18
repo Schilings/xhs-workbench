@@ -70,6 +70,12 @@ export function getProvider(id) {
   return PROVIDERS.find(p => p.id === id) || PROVIDERS[0];
 }
 
+// 判断模型是否支持视觉（图片输入）。用于 BF 多模态解析时决定是否送图。
+export function supportsVision(model) {
+  if (!model) return false;
+  return /vl|vision|qwen2?\.?5?-vl|glm-4v|kimi-vl|gpt-4o|gpt-4-turbo|claude-|gemini|doubao-vision|step-1v|internvl|minicpm-v|qwen-vl/i.test(model);
+}
+
 // ============ AI 场景清单（Prompt 管理界面用） ============
 export const PROMPT_SCENES = [
   {
@@ -191,7 +197,12 @@ export async function chatCompletion({ baseUrl, apiKey, model, messages, tempera
         baseUrl: baseUrl || '',
         model: model || '',
         messages: Array.isArray(messages)
-          ? messages.map(m => ({ role: (m && m.role) || 'user', content: String((m && m.content) || '') }))
+          ? messages.map(m => ({
+              role: (m && m.role) || 'user',
+              content: Array.isArray(m && m.content)
+                ? (m.content.filter(p => p && p.type === 'text').map(p => p.text || '').join('') || '[图片内容]')
+                : String((m && m.content) || ''),
+            }))
           : [],
         ok: !!result.ok,
         error: result.ok ? null : (result.error || { type: 'unknown', message: '未知错误' }),
@@ -542,14 +553,43 @@ export function normalizePost(d) {
   return { titles, cover, images, content, tags, fullText };
 }
 
-// ============ 场景 1：BF 文档解析 ============
-// text: 已从 PDF/Word/PPT 提取的纯文本；customPrompts: 用户自定义 Prompt（可空）
-export async function parseBriefByAI(settings, text, customPrompts, onStream) {
+// ============ 场景 1：BF 文档解析（多模态：文字 + 图片） ============
+// payload: { text, images }；images 为 base64 dataURL 数组（来自 PDF 页面截图 / 内嵌图 / 直接上传图片）
+// customPrompts: 用户自定义 Prompt（可空）
+// 返回：{ ok, data:{...normalizeBrief, raw}, visionNote } 或 { ok:false, error }
+export async function parseBriefByAI(settings, payload, customPrompts, onStream) {
+  const text = (payload && payload.text) || '';
+  const images = (payload && payload.images) || [];
+  const provider = getProvider(settings.provider);
+  const model = settings.model || provider.model;
+  const vision = supportsVision(model);
+
   const def = parseBriefPrompt(text);
   const { system, user } = applyCustomPrompt(customPrompts && customPrompts.briefParse, def, def.vars);
-  const res = await askJSON(settings, { system, user, temperature: 0.2, maxTokens: 4000, scene: 'BF 合作简报解析', onStream });
+
+  // 构建 user 内容：有图且模型支持视觉 → 多模态；否则仅文字（并在 visionNote 说明降级）
+  let userContent;
+  let visionNote = '';
+  if (images.length && vision) {
+    userContent = [
+      {
+        type: 'text',
+        text: text
+          ? user
+          : '请解析这份品牌方合作简报（下方含图片），完整提取图片与文字里的信息，整理成结构化 BF：品牌、产品、合作要求、卖点、违禁词。',
+      },
+      ...images.map(src => ({ type: 'image_url', image_url: { url: src } })),
+    ];
+  } else {
+    userContent = user;
+    if (images.length && !vision) {
+      visionNote = `（当前模型「${model}」不支持图片识别，已仅用文字解析 BF；如需 AI 读取图片，请在「AI 中心」把模型改为支持视觉的，如 通义千问 qwen-vl-max / Kimi-VL / 硅基流动 Qwen2.5-VL）`;
+    }
+  }
+
+  const res = await askJSON(settings, { system, user: userContent, temperature: 0.2, maxTokens: 4000, scene: 'BF 合作简报解析', onStream });
   if (!res.ok) return res;
-  return { ok: true, data: { ...normalizeBrief(res.data), raw: text } };
+  return { ok: true, data: { ...normalizeBrief(res.data), raw: text }, visionNote };
 }
 
 // ============ 场景 2：风格画像提炼 ============

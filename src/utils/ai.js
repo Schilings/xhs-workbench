@@ -1,16 +1,20 @@
 // AI分析模块：爆文分析、风格模仿写作、违禁词检查
 // 注意：本地规则引擎，无需外部API即可运行
 
+import { mergeBannedWords } from '../data/builtinBannedWords';
+
 // ========== 违禁词检查 ==========
 
 export function checkBannedWords(text, customBannedWords) {
-  const all = [...(customBannedWords || []), 
+  // 内置《高危词表》+ 平台通用违禁词 + 用户自定义词，全部合并去重生效
+  const all = mergeBannedWords([
+    ...(customBannedWords || []),
     // 补充常见平台违禁词
     '加微信', '加V', 'V信', '威❤', '扫码', '淘宝', '天猫', '拼多多', '京东',
     '公众号', '抖音号', '快手号', '引流', '私聊', '私信我', '点击链接', '复制链接',
     '全款', '返现', '现金红包', '立减', '秒杀', '清仓', '亏本', '跳楼价', '赔本',
     '致癌', '致死', '毒', '害人', '副作用极大', '绝对安全', '保证有效', '特效',
-  ];
+  ]);
 
   const banned = [...new Set(all.map(w => w.trim()).filter(w => w))];
   const found = [];

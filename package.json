@@ -17,6 +17,7 @@
     "expo-notifications": "~57.0.11",
     "expo-status-bar": "~57.0.1",
     "jszip": "3.10.1",
+    "pdfjs-dist": "4.7.76",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.2",

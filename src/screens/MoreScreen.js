@@ -2,7 +2,7 @@
 // 更多：入口汇总
 // ============================================================
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useData } from '../data/DataContext';
 import { Screen, MenuItem, Badge, Ionicons } from '../components/ui';
 import { colors, spacing, radius, font } from '../theme';
@@ -15,7 +15,6 @@ const MENU = [
   { screen: 'Library', icon: 'book-outline', tint: colors.info, title: '词库管理', desc: '常用话题词 + 违禁词库 + 违禁词检查' },
   { screen: 'AIHub', icon: 'sparkles-outline', tint: colors.warning, title: 'AI 中心', desc: '多套 API 配置切换 · 调用历史 · 自定义 Prompt' },
   { screen: 'Settings', icon: 'settings-outline', tint: colors.info, title: '设置与数据管理', desc: '备份恢复 · 使用说明' },
-  { screen: 'Accounts', icon: 'people-outline', tint: colors.success, title: '账号管理', desc: '切换 / 添加账号，共享案例库与词库' },
 ];
 
 export default function MoreScreen({ navigation }) {
@@ -28,22 +27,26 @@ export default function MoreScreen({ navigation }) {
 
   return (
     <Screen>
-      {/* 头部品牌区 */}
-      <View style={styles.hero}>
+      {/* 头部品牌区：点击进入账号管理 */}
+      <TouchableOpacity style={styles.hero} activeOpacity={0.85} onPress={() => navigation.navigate('Accounts')}>
         <View style={styles.heroLogo}>
           <Ionicons name="book" size={26} color={colors.white} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.heroTitle}>小红书博主工作台</Text>
           <Text style={styles.heroSub}>当前账号：{accountName}</Text>
+          <Text style={styles.heroManage}>点击管理账号 ›</Text>
         </View>
-        {aiEnabled && (
-          <View style={styles.aiChip}>
-            <Ionicons name="sparkles" size={12} color={colors.white} style={{ marginRight: 4 }} />
-            <Text style={styles.aiChipText}>AI {providerName}</Text>
-          </View>
-        )}
-      </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          {aiEnabled && (
+            <View style={styles.aiChip}>
+              <Ionicons name="sparkles" size={12} color={colors.white} style={{ marginRight: 4 }} />
+              <Text style={styles.aiChipText}>AI {providerName}</Text>
+            </View>
+          )}
+          <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} style={{ marginTop: 8 }} />
+        </View>
+      </TouchableOpacity>
 
       {/* 今日概览 */}
       <View style={styles.overview}>
@@ -108,6 +111,7 @@ const styles = StyleSheet.create({
   heroLogo: { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   heroTitle: { fontSize: font.title, fontWeight: '800', color: colors.text },
   heroSub: { fontSize: font.caption, color: colors.textSecondary, marginTop: 4 },
+  heroManage: { fontSize: font.small, color: colors.primary, marginTop: 6, fontWeight: '600' },
   aiChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
   aiChipText: { color: colors.white, fontSize: font.tiny, fontWeight: '700' },
 

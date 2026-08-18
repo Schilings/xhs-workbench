@@ -13,7 +13,8 @@ import {
 } from '../components/ui';
 import { colors, spacing, radius, font } from '../theme';
 import { uid } from '../utils/helpers';
-import { pickAndExtractText } from '../utils/fileParser';
+import { pickAndExtractForAI } from '../utils/fileParser';
+import { mergeBannedWords } from '../data/builtinBannedWords';
 import { generatePostByStyle, analyzeStyleSet, analyzeHomepage, parseBrief, checkBannedWords, rewriteText } from '../utils/ai';
 import { parseBriefByAI, analyzeStyleSetByAI, generatePostByAI, getProvider, normalizeBrief, normalizePost, extractJSON } from '../utils/aiModel';
 import { parseBriefPrompt, generatePostPrompt, mergePromptForAI } from '../utils/prompts';
@@ -58,6 +59,8 @@ function WriteTab() {
   const [output, setOutput] = useState(null);
   const [busy, setBusy] = useState('');
   const [fileName, setFileName] = useState('');
+  // BF 上传解析出的图片（来自 PDF 页面截图 / docx 内嵌图 / 直接上传图片），用于 AI 多模态解析
+  const [briefImages, setBriefImages] = useState([]);
   // 流式输出：AI 生成过程中实时显示文字
   const [streamText, setStreamText] = useState('');
   const [streamReasoning, setStreamReasoning] = useState('');
@@ -91,12 +94,13 @@ function WriteTab() {
 
   const pickFile = async () => {
     setBusy('file');
-    const result = await pickAndExtractText();
+    const result = await pickAndExtractForAI();
     setBusy('');
     if (!result) return;
     if (result.error) { Alert.alert('文件解析失败', result.error); return; }
     setFileName(result.name);
-    setBriefText(result.text);
+    setBriefText(result.text || '');
+    setBriefImages(result.images || []);
     setParsedBrief(null);
     // 上传后自动保存原始 BF 到历史（品牌/产品待解析后补充）
     const newId = uid();
@@ -107,7 +111,7 @@ function WriteTab() {
       requirements: [],
       sellingPoints: [],
       forbidden: [],
-      content: result.text,
+      content: result.text || '',
       date: new Date().toISOString().split('T')[0],
     });
     setCurrentBriefId(newId);
@@ -117,7 +121,7 @@ function WriteTab() {
   // 解析 BF：用户点击按钮触发，AI 模式优先，失败回落本地
   // 解析成功后更新已保存的历史 BF（上传时已自动创建）
   const doParse = async (text) => {
-    if (!text.trim()) { Alert.alert('请先上传 BF 文件，或粘贴 BF 合作简报内容'); return; }
+    if (!text.trim() && (!briefImages || !briefImages.length)) { Alert.alert('请先上传 BF 文件，或粘贴 BF 合作简报内容'); return; }
     setBusy('parse');
     setStreamText('');
     setStreamReasoning('');
@@ -125,17 +129,19 @@ function WriteTab() {
       let parsed = null;
       let aiFailed = false;
       let aiError = null;
+      let visionNote = '';
       if (aiEnabled) {
         if (!aiSettings.apiKey) {
           Alert.alert('未配置 API Key', '请到「AI 中心」配置 API 密钥；或点下方「复制解析 Prompt」去免费 AI 问答');
           return;
         }
-        const res = await parseBriefByAI(aiSettings, text, db.aiPrompts, (chunk, isReasoning) => {
+        const res = await parseBriefByAI(aiSettings, { text, images: briefImages }, db.aiPrompts, (chunk, isReasoning) => {
           if (isReasoning) setStreamReasoning(prev => prev + chunk);
           else setStreamText(prev => prev + chunk);
         });
         if (res.ok) {
           parsed = res.data;
+          visionNote = res.data && res.data.visionNote ? res.data.visionNote : '';
         } else {
           // AI 失败 → 回落本地，但记住错误信息给用户看
           aiError = res.error;
@@ -148,7 +154,8 @@ function WriteTab() {
 
       if (!parsed || (!parsed.brand && !parsed.product && (parsed.requirements || []).length === 0)) {
         const errLine = aiFailed && aiError ? `\n\n⚠️ AI 错误：${aiError.message || aiError.type}` : '';
-        Alert.alert('解析完成', '未能自动识别品牌/要求，建议 BF 中写明「品牌：xxx」「要求：xxx」，或开启 AI 模式解析' + errLine);
+        const visionLine = visionNote ? '\n\n' + visionNote : '';
+        Alert.alert('解析完成', '未能自动识别品牌/要求，建议 BF 中写明「品牌：xxx」「要求：xxx」，或开启 AI 模式解析' + errLine + visionLine);
         return;
       }
 
@@ -181,7 +188,8 @@ function WriteTab() {
 
       const title = aiFailed ? 'AI 解析未成功，已用本地规则解析' : 'AI 解析完成';
       const errLine = aiFailed && aiError ? `\n\n⚠️ AI 错误：${aiError.message || aiError.type}` : '';
-      Alert.alert(title, `品牌：${parsed.brand || '未识别'}${parsed.product ? '　产品：' + parsed.product : ''}\n合作要求 ${(parsed.requirements || []).length} 条${parsed.forbidden && parsed.forbidden.length ? '\n禁止事项 ' + parsed.forbidden.length + ' 条' : ''}\n✅ 已更新到历史 BF` + errLine);
+      const visionLine = visionNote ? '\n\n' + visionNote : '';
+      Alert.alert(title, `品牌：${parsed.brand || '未识别'}${parsed.product ? '　产品：' + parsed.product : ''}\n合作要求 ${(parsed.requirements || []).length} 条${parsed.forbidden && parsed.forbidden.length ? '\n禁止事项 ' + parsed.forbidden.length + ' 条' : ''}\n✅ 已更新到历史 BF` + errLine + visionLine);
     } catch (e) {
       Alert.alert('解析出错', (e && e.message) || String(e));
     } finally {
@@ -233,7 +241,7 @@ function WriteTab() {
           myRequirements: myReq,
           commonTags: db.commonTags,
           samples: set.samples,
-          bannedWords: db.bannedWords || [],
+          bannedWords: mergeBannedWords(db.bannedWords),
         }, db.aiPrompts, (chunk, isReasoning) => {
           if (isReasoning) setStreamReasoning(prev => prev + chunk);
           else setStreamText(prev => prev + chunk);
@@ -298,7 +306,7 @@ function WriteTab() {
       myRequirements: myReq,
       commonTags: db.commonTags,
       samples: set.samples,
-      bannedWords: db.bannedWords || [],
+      bannedWords: mergeBannedWords(db.bannedWords),
     });
     const { system, user } = applyCustomPrompt(db.aiPrompts && db.aiPrompts.postGenerate, def, def.vars);
     setFallbackModal({ mode: 'post', title: '复制风格写作 Prompt（免 Key）', prompt: mergePromptForAI(system, user) });
@@ -438,7 +446,7 @@ function WriteTab() {
           <View>
             <TouchableOpacity style={styles.uploadBtn} onPress={pickFile} disabled={busy === 'file'}>
               <Ionicons name={busy === 'file' ? 'hourglass-outline' : 'attach'} size={20} color={colors.primary} />
-              <Text style={styles.uploadBtnText}>{busy === 'file' ? '正在解析文件…' : '上传 BF 文件（PDF / Word / PPT / txt）'}</Text>
+              <Text style={styles.uploadBtnText}>{busy === 'file' ? '正在解析文件…' : '上传 BF 文件（PDF / Word / PPT / 图片 / txt）'}</Text>
             </TouchableOpacity>
             {fileName ? (
               <View style={styles.fileInfoBox}>
@@ -449,7 +457,7 @@ function WriteTab() {
                 </TouchableOpacity>
               </View>
             ) : null}
-            <Text style={styles.smallHint}>上传后自动提取文字并保存到历史 BF。点击下方按钮进行 AI 解析，解析后自动更新历史记录。也可直接粘贴 BF 内容到下方输入框。</Text>
+            <Text style={styles.smallHint}>上传后自动提取文字与图片并保存到历史 BF。点击下方按钮进行 AI 解析（若配置了支持视觉的模型，AI 会同时读取文件中的图片，完整理解 BF 要求），解析后自动更新历史记录。也可直接粘贴 BF 内容到下方输入框。</Text>
             <Field label="或直接粘贴 BF 内容">
               <TextField
                 value={briefText}
