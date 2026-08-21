@@ -14,8 +14,8 @@ import {
 import { colors, spacing, radius, font } from '../theme';
 import { uid } from '../utils/helpers';
 import { pickAndExtractForAI } from '../utils/fileParser';
-import { mergeBannedWords } from '../data/builtinBannedWords';
-import { generatePostByStyle, analyzeStyleSet, analyzeHomepage, parseBrief, checkBannedWords, rewriteText } from '../utils/ai';
+import { mergeBannedWords, checkBannedWordsRich, buildHighlightSegments, RISK_META, BANNED_CATEGORIES, CATEGORY_LIST } from '../data/builtinBannedWords';
+import { generatePostByStyle, analyzeStyleSet, analyzeHomepage, parseBrief, checkBannedWords, rewriteText, suggestReplacement } from '../utils/ai';
 import { parseBriefByAI, analyzeStyleSetByAI, generatePostByAI, getProvider, normalizeBrief, normalizePost, extractJSON } from '../utils/aiModel';
 import { parseBriefPrompt, generatePostPrompt, mergePromptForAI } from '../utils/prompts';
 import { applyCustomPrompt } from '../utils/aiModel';
@@ -911,35 +911,84 @@ function CheckTab() {
 
   const run = () => {
     if (!text.trim()) { Alert.alert('请输入要检查的文案'); return; }
-    const found = checkBannedWords(text, db.bannedWords);
-    setResult({ found, length: text.length });
+    const found = checkBannedWordsRich(text, db.bannedWords);
+    const segments = buildHighlightSegments(text, found);
+    setResult({ found, segments, length: text.length });
   };
+
+  const clear = () => { setText(''); setResult(null); };
+
+  const highCount = result ? result.found.filter(h => h.risk === 'high').length : 0;
+  const midCount = result ? result.found.length - highCount : 0;
 
   return (
     <Card style={{ marginTop: spacing.md }}>
-      <CardTitle title="违禁词检查" icon="shield-checkmark-outline" subtitle="发布前先检查，避免笔记被限流或违规" />
+      <CardTitle title="高危词检测" icon="shield-checkmark-outline" subtitle="接入《高危词表》内置库 + 你的词库，发布前先排查限流/违规风险" />
       <Field label="待检查文案">
-        <TextField value={text} onChangeText={setText} placeholder="粘贴你的文案正文…" multiline style={{ minHeight: 180 }} />
+        <TextField value={text} onChangeText={setText} placeholder="粘贴你的小红书文案正文…" multiline style={{ minHeight: 180 }} />
       </Field>
-      <PrimaryButton title="开始检查" icon="search" onPress={run} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <PrimaryButton title="开始检测" icon="search" onPress={run} style={{ flex: 1 }} />
+        {!!text && <OutlineButton title="清空" onPress={clear} />}
+      </View>
+
       {result && (
         <View style={[styles.parsedBox, { marginTop: spacing.md }]}>
           {result.found.length === 0 ? (
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Ionicons name="checkmark-circle" size={18} color={colors.success} style={{ marginRight: 8 }} />
-              <Text style={{ color: colors.success, fontSize: font.body, fontWeight: '600' }}>未发现违禁词，可放心发布（共 {result.length} 字）</Text>
+              <Text style={{ color: colors.success, fontSize: font.body, fontWeight: '600' }}>未发现高危词，可放心发布（共 {result.length} 字）</Text>
             </View>
           ) : (
             <>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm }}>
-                <Ionicons name="warning" size={18} color={colors.danger} style={{ marginRight: 8 }} />
-                <Text style={{ color: colors.danger, fontSize: font.body, fontWeight: '700' }}>发现 {result.found.length} 个疑似违禁词</Text>
-              </View>
-              {result.found.map((w, i) => (
-                <View key={i} style={styles.badItemRow}>
-                  <Badge text={w} color={colors.danger} bg={colors.primaryFaint} size="sm" />
+              {/* 风险概览 */}
+              <View style={styles.checkSummary}>
+                <View style={[styles.sumItem, { backgroundColor: highCount ? '#FDECEC' : colors.graySoft }]}>
+                  <Text style={[styles.sumNum, { color: highCount ? '#E5484D' : colors.textTertiary }]}>{highCount}</Text>
+                  <Text style={styles.sumLabel}>高危</Text>
                 </View>
-              ))}
+                <View style={[styles.sumItem, { backgroundColor: midCount ? '#FEF3E2' : colors.graySoft }]}>
+                  <Text style={[styles.sumNum, { color: midCount ? '#D97706' : colors.textTertiary }]}>{midCount}</Text>
+                  <Text style={styles.sumLabel}>注意</Text>
+                </View>
+                <View style={[styles.sumItem, { backgroundColor: colors.graySoft }]}>
+                  <Text style={[styles.sumNum, { color: colors.text }]}>{result.found.length}</Text>
+                  <Text style={styles.sumLabel}>命中词</Text>
+                </View>
+              </View>
+
+              {/* 原文内联高亮 */}
+              <View style={styles.hlBox}>
+                <Text style={styles.hlText}>
+                  {result.segments.map((s, i) => s.hit ? (
+                    <Text
+                      key={i}
+                      style={[
+                        styles.hlHit,
+                        { color: s.hit.risk === 'high' ? '#E5484D' : '#D97706', backgroundColor: s.hit.risk === 'high' ? '#FDECEC' : '#FEF3E2' },
+                      ]}
+                    >{s.text}</Text>
+                  ) : <Text key={i}>{s.text}</Text>)}
+                </Text>
+              </View>
+
+              {/* 命中明细 */}
+              <Text style={styles.hitListTitle}>命中明细（{result.found.length}）</Text>
+              {result.found.map((h, i) => {
+                const risk = RISK_META[h.risk] || RISK_META.mid;
+                const suggestion = suggestReplacement(h.word);
+                return (
+                  <View key={i} style={styles.hitCard}>
+                    <View style={styles.hitHead}>
+                      <Text style={styles.hitWord}>{h.word}</Text>
+                      <Badge text={h.catLabel} size="sm" color={colors.textSecondary} bg={colors.graySoft} />
+                      <Badge text={risk.label} size="sm" color={risk.color} bg={risk.bg} />
+                      {h.count > 1 && <Badge text={`×${h.count}`} size="sm" color={colors.textSecondary} bg={colors.graySoft} />}
+                    </View>
+                    <Text style={styles.hitSug}>建议替换：{suggestion}</Text>
+                  </View>
+                );
+              })}
             </>
           )}
         </View>
@@ -1520,6 +1569,7 @@ function WordsTab() {
   const commonTags = db.commonTags || [];
   const [newWord, setNewWord] = useState('');
   const [newTag, setNewTag] = useState('');
+  const [expandedCat, setExpandedCat] = useState(null);
 
   const add = () => {
     if (!newWord.trim()) return;
@@ -1579,6 +1629,34 @@ function WordsTab() {
             </TouchableOpacity>
           ))}
         </View>
+      </Card>
+
+      <Card style={{ marginTop: spacing.md }}>
+        <CardTitle
+          title="内置高危词库"
+          icon="book-outline"
+          subtitle={`来自《高危词表》PDF，共 ${Object.values(BANNED_CATEGORIES).reduce((n, l) => n + l.length, 0)} 词，点击分类展开（只读，自动参与检测）`}
+        />
+        {CATEGORY_LIST.map(cat => {
+          const words = BANNED_CATEGORIES[cat.key] || [];
+          const open = expandedCat === cat.key;
+          const risk = RISK_META[cat.risk] || RISK_META.mid;
+          return (
+            <TouchableOpacity key={cat.key} onPress={() => setExpandedCat(open ? null : cat.key)} activeOpacity={0.8} style={styles.catRow}>
+              <View style={styles.catRowHead}>
+                <Badge text={risk.label} size="sm" color={risk.color} bg={risk.bg} />
+                <Text style={styles.catRowTitle}>{cat.label}</Text>
+                <Text style={styles.catRowCount}>{words.length} 词</Text>
+                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textTertiary} />
+              </View>
+              {open && (
+                <View style={styles.catWords}>
+                  {words.map((w, i) => <Text key={i} style={styles.catWord}>{w}</Text>)}
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </Card>
     </>
   );
@@ -1736,6 +1814,30 @@ const styles = StyleSheet.create({
   },
   wordPillText: { fontSize: font.caption, color: colors.text },
   badItemRow: { marginBottom: 4 },
+
+  // 高危词检测：风险概览
+  checkSummary: { flexDirection: 'row', gap: 8, marginTop: spacing.sm },
+  sumItem: { flex: 1, borderRadius: radius.md, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  sumNum: { fontSize: 22, fontWeight: '800', lineHeight: 26 },
+  sumLabel: { fontSize: font.tiny, color: colors.textSecondary, marginTop: 2 },
+  // 原文内联高亮
+  hlBox: { backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.sm, borderWidth: 1, borderColor: colors.border },
+  hlText: { fontSize: font.body, lineHeight: 24, color: colors.text },
+  hlHit: { fontWeight: '700' },
+  // 命中明细卡片
+  hitListTitle: { fontSize: font.caption, fontWeight: '700', color: colors.textSecondary, marginTop: spacing.md, marginBottom: spacing.sm },
+  hitCard: { backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm, borderWidth: 1, borderColor: colors.border },
+  hitHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  hitWord: { fontSize: font.body, fontWeight: '800', color: colors.text, marginRight: 4 },
+  hitSug: { fontSize: font.caption, color: colors.textSecondary, marginTop: 8, lineHeight: 18 },
+
+  // 内置高危词库（按分类可展开）
+  catRow: { backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm, borderWidth: 1, borderColor: colors.border },
+  catRowHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  catRowTitle: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
+  catRowCount: { fontSize: font.tiny, color: colors.textTertiary },
+  catWords: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.sm },
+  catWord: { fontSize: font.tiny, color: colors.textSecondary, backgroundColor: colors.graySoft, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
 
   // 文案历史记录
   historyItem: {
