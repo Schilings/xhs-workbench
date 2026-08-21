@@ -35,7 +35,9 @@ function pickFileWeb() {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.pdf,.doc,.docx,.ppt,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,image/png,image/jpeg,image/webp';
+    // 允许选取所有文件：移动端浏览器若限定具体类型会偏向相册/图片，故用 */* 放开；
+    // 选完后在 detectFileType 阶段对不支持的类型给出友好提示
+    input.accept = '*/*';
     input.style.display = 'none';
     document.body.appendChild(input);
     let settled = false;
@@ -255,17 +257,10 @@ async function pickAndParseNative() {
   const DocumentPicker = require('expo-document-picker');
   const { File } = require('expo-file-system');
 
+  // type 用 '*/*' 放开所有文件，选完后在 detectFileType 阶段对不支持的类型给出友好提示
   const res = await DocumentPicker.getDocumentAsync({
-    type: [
-      'application/pdf',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.ms-powerpoint',
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      'text/plain',
-      'image/*',
-    ],
-    copyToCacheDirectory: true,
+    type: '*/*',
+    copyToCacheDirectory:  true,
   });
   if (res.canceled || !res.assets || res.assets.length === 0) return null;
   const asset = res.assets[0];

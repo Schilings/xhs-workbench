@@ -457,7 +457,7 @@ function WriteTab() {
                 </TouchableOpacity>
               </View>
             ) : null}
-            <Text style={styles.smallHint}>上传后自动提取文字与图片并保存到历史 BF。点击下方按钮进行 AI 解析（若配置了支持视觉的模型，AI 会同时读取文件中的图片，完整理解 BF 要求），解析后自动更新历史记录。也可直接粘贴 BF 内容到下方输入框。</Text>
+            <Text style={styles.smallHint}>上传后自动提取文字与图片并保存到历史 BF。点击下方按钮进行 AI 解析（若配置了支持视觉的模型，AI 会同时读取文件中的图片，完整理解 BF 要求），解析后自动更新历史记录。也可直接粘贴 BF 内容到下方输入框。解析规则可在「AI 中心 → Prompt 管理」自定义（场景：BF 解析）。</Text>
             <Field label="或直接粘贴 BF 内容">
               <TextField
                 value={briefText}
