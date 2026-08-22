@@ -35,9 +35,11 @@ function pickFileWeb() {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    // 允许选取所有文件：移动端浏览器若限定具体类型会偏向相册/图片，故用 */* 放开；
-    // 选完后在 detectFileType 阶段对不支持的类型给出友好提示
-    input.accept = '*/*';
+    // 关键点：移动端（尤其微信/QQ 等 App 内置 WebView）下，accept='*/*' 或 'image/*'
+    // 会被系统/WebView 直接路由到「相册」，导致无法选文档。
+    // 改用具体文档类型（文档优先、不含 image/* 通配），才能稳定唤出「文件/文档」选择器；
+    // 同时保留图片扩展名，方便直接选 BF 截图。选完后在 detectFileType 阶段对不支持类型给提示。
+    input.accept = '.pdf,.doc,.docx,.ppt,.pptx,.txt,.md,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown,.png,.jpg,.jpeg,.webp';
     input.style.display = 'none';
     document.body.appendChild(input);
     let settled = false;

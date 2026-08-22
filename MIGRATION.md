@@ -17,7 +17,8 @@
 | 便捷短路径 junction | `C:/xhs` → 指向上面真实目录（Windows 长路径 + 中文路径会让 gradle/npm 在 junction 上 EPERM，故建了短别名；实际写文件用真实路径最稳）|
 | Git 仓库 | `Schilings/xhs-workbench`（已推到 GitHub）|
 | EAS 项目 | account `schilings`，projectId `200c2584-6a96-4163-b24a-d0843464199c` |
-| CloudStudio 已发布 | 分享链接 `https://3061691715f44f60a6314511ecaf2a12.sh2.agentos-app.net`（可在「设置 - 数据管理 - 我发布的应用」管理）|
+| CloudStudio 已发布（legacy） | 旧分享链接 `https://3061691715f44f60a6314511ecaf2a12.sh2.agentos-app.net`（平台早期域名 `sh2.agentos-app.net`，当前部署工具已不再管理/无法热更新此链接）|
+| CloudStudio 部署（当前） | 内置 `workbuddy_cloudstudio_deploy` 每次新建工作区、走 `app.workbuddy.link` 域名，例：`https://<sandboxId>.app.workbuddy.link`；**每次重部署链接都会变**，不再固定 |
 | Node | 22.12.0（`C:/Users/86175/.workbuddy/binaries/node/versions/22.12.0`），需在 PATH |
 | Git | PortableGit（`C:/Users/86175/.workbuddy/binaries/PortableGit/versions/1.2.0/mingw64/bin`）需在 PATH |
 | JDK | 17（`C:/Users/86175/jdk17/jdk-17.0.20+8`），JAVA_HOME 指它 |
@@ -52,8 +53,9 @@ npx expo export -p web --output-dir dist
 # 2) 用 WorkBuddy 内置部署能力把 dist/ 发布，拿到分享链接
 #    （在 WorkBuddy 里直接说「部署 dist 到 CloudStudio」即可，或调用对应工具）
 ```
-- 部署后链接示例：`https://3061691715f44f60a6314511ecaf2a12.sh2.agentos-app.net`
-- 已建立自动化 `automation-1787325155886`（每日自动：export + 部署）。注意：每次重新部署通常会生成新的沙箱与链接，若需要「永久固定」，保留当前部署、仅在必要时重部署即可。
+- 部署后链接示例：`https://<sandboxId>.app.workbuddy.link`（当前域名；早期为 `sh2.agentos-app.net`，已废弃）
+- ⚠️ **重要（2026-08-22 修正）**：当前内置部署工具 `workbuddy_cloudstudio_deploy` **每次部署都会新建工作区并生成新链接**，旧文档说的「链接固定/热更新保持 URL 不变」已不成立。若需要链接尽量稳定，只能尽量少重部署、并且把最新链接同步给分享对象。
+- 已建立自动化 `automation-1787325155886`（每日自动：export + 部署）——注意它同样每次生成新链接。
 
 ---
 
