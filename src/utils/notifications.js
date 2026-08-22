@@ -14,6 +14,25 @@ let cachedPermission = null;
 // Web 端：保存 setTimeout 句柄，便于取消（仅当前会话内有效）
 let webTimers = {};
 
+// Android 高重要度通知渠道：DDL 闹钟提醒用。
+// 默认渠道('default')重要度偏低，到点只弹通知不响铃/不震动，用户感知不到"闹钟"；
+// 这里显式创建 MAX 重要度 + 默认铃声 + 震动的渠道，让提醒真正响起来。
+// ⚠️ 渠道重要度在设备上首次创建后不可再改，如需调重要度需改渠道名（如 ddl-alarm-v2）。
+let alarmChannelReady = null;
+function ensureAlarmChannel() {
+  if (Platform.OS !== 'android') return Promise.resolve(null);
+  if (alarmChannelReady) return alarmChannelReady;
+  alarmChannelReady = Notifications.setNotificationChannelAsync('ddl-alarm', {
+    name: 'DDL 闹钟提醒',
+    importance: Notifications.AndroidImportance.MAX,
+    sound: 'default',
+    vibrationPattern: [0, 400, 200, 400],
+    lightColor: '#FF6B35',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  }).catch(() => null);
+  return alarmChannelReady;
+}
+
 // 请求/读取通知权限
 // 返回 { granted, reason }
 //   reason: 'web'          Web 端（用浏览器通知兜底）
@@ -115,6 +134,8 @@ export async function scheduleAlarm({ orderId, title, body, alarmDate }) {
   if (!perm.granted) return { ok: false, reason: 'no-permission' };
 
   try {
+    // Android：确保高重要度渠道已创建（响铃+震动，行为接近闹钟）
+    await ensureAlarmChannel();
     const triggerDate = new Date(alarmDate);
     if (isNaN(triggerDate.getTime())) return { ok: false, reason: 'bad-date' };
 
@@ -133,7 +154,7 @@ export async function scheduleAlarm({ orderId, title, body, alarmDate }) {
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: triggerDate,
-        channelId: 'default',
+        channelId: Platform.OS === 'android' ? 'ddl-alarm' : undefined,
       },
     });
     return { ok: true };
