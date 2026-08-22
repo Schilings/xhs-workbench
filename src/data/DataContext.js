@@ -22,9 +22,9 @@ function ensureAiSettings(prev) {
       aiProfiles: [{
         id: 'profile-default',
         name: '默认配置',
-        provider: old.provider || 'kimi',
+        provider: old.provider || 'deepseek',
         apiKey: old.apiKey || '',
-        model: old.model || '',
+        model: old.model || 'deepseek-v4-flash',
         baseUrl: old.baseUrl || '',
         createdAt: new Date().toISOString().split('T')[0],
       }],

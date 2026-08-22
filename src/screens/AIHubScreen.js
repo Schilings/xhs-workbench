@@ -310,7 +310,7 @@ function ConfigTab({ db, aiProfiles, activeProfile, setActiveAiProfile, addAiPro
 // 新增 / 编辑配置弹窗（含测试连接）
 function ProfileEditModal({ visible, profile, isNew, onClose, onSave }) {
   const [name, setName] = useState('');
-  const [provider, setProvider] = useState('kimi');
+  const [provider, setProvider] = useState('deepseek');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -321,7 +321,7 @@ function ProfileEditModal({ visible, profile, isNew, onClose, onSave }) {
     if (visible) {
       const p = profile || {};
       setName(p.name || '');
-      setProvider(p.provider || 'kimi');
+      setProvider(p.provider || 'deepseek');
       setApiKey(p.apiKey || '');
       setModel(p.model || '');
       setBaseUrl(p.baseUrl || '');

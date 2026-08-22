@@ -41,20 +41,20 @@ export function getDefaultData() {
     // aiSettings 由当前激活的 aiProfile 派生（enabled 为 AI 总开关），兼容旧版调用点
     aiSettings: {
       enabled: false,        // false=本地规则引擎（免费） true=AI 大模型
-      provider: 'kimi',      // deepseek / kimi / qwen / siliconflow / custom（默认 Kimi：Web 版可直连，用户已配 Kimi Key）
+      provider: 'deepseek',  // deepseek / kimi / qwen / siliconflow / custom（默认 DeepSeek）
       apiKey: '',
-      model: '',
+      model: 'deepseek-v4-flash',
       baseUrl: '',
-      showFloating: true,    // 是否显示 AI 调用实时悬窗（右下角）
+      showFloating: false,   // 是否显示 AI 调用实时悬窗（右下角），默认关闭
     },
     // AI 多套 API 配置（可保存多品牌的 Key + 模型，切换来源不用重填）
     aiProfiles: [
       {
         id: 'profile-default',
         name: '默认配置',
-        provider: 'kimi',
+        provider: 'deepseek',
         apiKey: '',
-        model: '',
+        model: 'deepseek-v4-flash',
         baseUrl: '',
         createdAt: '',
       },
