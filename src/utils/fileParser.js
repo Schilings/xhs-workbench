@@ -74,9 +74,20 @@ if (typeof Promise !== 'undefined' && typeof Promise.withResolvers !== 'function
 let pdfjsModPromise = null;
 function getPdfJs() {
   if (pdfjsModPromise) return pdfjsModPromise;
-  // 动态导入打包内置的 legacy 构建（ESM），Metro / Web 均可解析；
-  // 原生端（Hermes）无 Web Worker，pdfjs 会自动回退到主线程 fake worker，纯文字抽取不受影响
-  pdfjsModPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
+  // 导入 vendored 补丁版 pdf.mjs（src/vendor/pdfjs/，已移除 Node 内置模块的动态 import，
+  // 否则 Hermes 编译 release bundle 时报 "Invalid expression encountered"）；
+  // 同时加载 pdf.worker.mjs 挂到 globalThis.pdfjsWorker，作为 Hermes 主线程 fake worker
+  // （原生端无 Web Worker，必须走 fake worker 路径才能解析 PDF 文字）
+  pdfjsModPromise = (async () => {
+    const [pdfjs, worker] = await Promise.all([
+      import('../vendor/pdfjs/pdf.mjs'),
+      import('pdfjs-dist/legacy/build/pdf.worker.mjs'),
+    ]);
+    if (typeof globalThis !== 'undefined') {
+      globalThis.pdfjsWorker = globalThis.pdfjsWorker || worker;
+    }
+    return pdfjs;
+  })();
   return pdfjsModPromise;
 }
 
